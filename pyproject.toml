@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "datasentinel"
-version = "0.1.0"
+version = "0.2.0"
 description = "Generalized dataset reliability analyzer for data quality, distribution shifts, outliers, duplicates, data leakage, and feature inconsistencies."
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -47,11 +47,16 @@ rich = ["rich>=13.0"]
 vision = ["pillow>=9.0"]
 parquet = ["pyarrow>=10.0"]
 excel = ["openpyxl>=3.0"]
+web = ["fastapi>=0.100", "uvicorn>=0.20", "streamlit>=1.25"]
+bigdata = ["polars>=0.19", "dask[dataframe]>=2023.1"]
+mlops = ["mlflow>=2.0", "pandera>=0.17"]
 all = [
     "rich>=13.0",
     "pillow>=9.0",
     "pyarrow>=10.0",
     "openpyxl>=3.0",
+    "fastapi>=0.100",
+    "streamlit>=1.25",
 ]
 dev = [
     "pytest>=7.0",

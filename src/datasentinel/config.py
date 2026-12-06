@@ -90,6 +90,39 @@ class InconsistencyConfig:
 
 
 @dataclass
+class TimeSeriesConfig:
+    """Thresholds for advanced time-series reliability checks."""
+
+    max_acf_lag: int = 24
+    seasonality_strength_threshold: float = 0.35
+    trend_corr_threshold: float = 0.65
+    gap_multiplier: float = 2.5
+    drift_window_count: int = 4
+
+
+@dataclass
+class PrivacyConfig:
+    """Settings for PII and security scanning."""
+
+    sample_rows: int = 5000
+    detect_emails: bool = True
+    detect_phones: bool = True
+    detect_ssn: bool = True
+    detect_credit_cards: bool = True
+    detect_ipv4: bool = True
+    detect_secrets: bool = True
+
+
+@dataclass
+class BenchmarkConfig:
+    """Thresholds for dataset health tier classification."""
+
+    excellent_min: float = 90.0
+    good_min: float = 78.0
+    needs_attention_min: float = 60.0
+
+
+@dataclass
 class SentinelConfig:
     """Master configuration for DataSentinel reliability analysis."""
 
@@ -99,11 +132,15 @@ class SentinelConfig:
     duplicates: DuplicateConfig = field(default_factory=DuplicateConfig)
     leakage: LeakageConfig = field(default_factory=LeakageConfig)
     inconsistencies: InconsistencyConfig = field(default_factory=InconsistencyConfig)
+    timeseries: TimeSeriesConfig = field(default_factory=TimeSeriesConfig)
+    privacy: PrivacyConfig = field(default_factory=PrivacyConfig)
+    benchmark: BenchmarkConfig = field(default_factory=BenchmarkConfig)
 
     # Global operational parameters
     max_sample_rows: Optional[int] = 50000
     random_state: int = 42
     reliable_score_threshold: float = 75.0
+    freshness_max_age_days: Optional[float] = None
     category_weights: Dict[str, float] = field(
         default_factory=lambda: {
             "quality": 0.20,
@@ -112,5 +149,16 @@ class SentinelConfig:
             "duplicates": 0.15,
             "leakage": 0.20,
             "inconsistencies": 0.15,
+        }
+    )
+    dimension_weights: Dict[str, float] = field(
+        default_factory=lambda: {
+            "completeness": 0.20,
+            "consistency": 0.15,
+            "validity": 0.15,
+            "uniqueness": 0.15,
+            "accuracy": 0.15,
+            "freshness": 0.05,
+            "distribution_stability": 0.15,
         }
     )

@@ -49,6 +49,10 @@ class ColumnRole(str, Enum):
     TEXT = "text"
     IDENTIFIER = "identifier"
     IMAGE_PATH = "image_path"
+    AUDIO_PATH = "audio_path"
+    VIDEO_PATH = "video_path"
+    GEOSPATIAL = "geospatial"
+    GENOMIC_SEQ = "genomic_seq"
     ARRAY = "array"
     CONSTANT = "constant"
     UNKNOWN = "unknown"
@@ -61,6 +65,11 @@ class Modality(str, Enum):
     TIMESERIES = "timeseries"
     TEXT = "text"
     IMAGE = "image"
+    AUDIO = "audio"
+    VIDEO = "video"
+    GEOSPATIAL = "geospatial"
+    MEDICAL_IMAGE = "medical_image"
+    GENOMIC = "genomic"
     MULTIMODAL = "multimodal"
 
 
@@ -140,6 +149,9 @@ class Issue:
     affected_indices: List[int] = field(default_factory=list)
     metrics: Dict[str, Any] = field(default_factory=dict)
     recommendation: str = ""
+    root_cause: str = ""
+    modeling_impact: str = ""
+    confidence: float = 0.85
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -153,6 +165,9 @@ class Issue:
             "affected_indices_count": len(self.affected_indices),
             "metrics": self.metrics,
             "recommendation": self.recommendation,
+            "root_cause": self.root_cause,
+            "modeling_impact": self.modeling_impact,
+            "confidence": round(self.confidence, 3),
         }
 
 

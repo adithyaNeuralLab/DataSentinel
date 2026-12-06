@@ -4,10 +4,14 @@ from __future__ import annotations
 
 import html
 import json
+import zipfile
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
+from xml.sax.saxutils import escape as xml_escape
+
+import pandas as pd
 
 from .config import SentinelConfig
 from .types import AnalyzerResult, DatasetBundle, Issue, Severity
@@ -19,7 +23,58 @@ CATEGORY_LABELS = {
     "duplicates": "Duplicate Records",
     "leakage": "Data Leakage",
     "inconsistencies": "Feature Inconsistencies",
+    "timeseries": "Time-Series Reliability",
+    "privacy": "Privacy & Security",
+    "modality": "Modality-Specific Health",
+    "rules": "Validation Rules",
 }
+
+
+def compute_quality_dimensions(
+    bundle: DatasetBundle,
+    results: Dict[str, AnalyzerResult],
+    config: SentinelConfig,
+) -> Dict[str, float]:
+    """Compute 7-dimension quality scores: completeness, consistency, validity, uniqueness, accuracy, freshness, distribution_stability."""
+    q_res = results.get("quality")
+    miss_rate = float(q_res.summary_metrics.get("overall_missing_rate", 0.0)) if q_res else 0.0
+    completeness = max(0.0, min(100.0, 100.0 * (1.0 - miss_rate * 2.0)))
+
+    consistency = results["inconsistencies"].score if "inconsistencies" in results and not results["inconsistencies"].skipped else 100.0
+    uniqueness = results["duplicates"].score if "duplicates" in results and not results["duplicates"].skipped else 100.0
+    dist_stab = results["shift"].score if "shift" in results and not results["shift"].skipped else 100.0
+
+    # Validity: penalize infinities, sentinels, corrupt files, and rule violations
+    validity = 100.0
+    for res in results.values():
+        for iss in res.issues:
+            if iss.code in ("INFINITE_VALUES", "SENTINEL_PLACEHOLDERS", "CORRUPT_IMAGES", "CORRUPT_AUDIO_FILES", "INVALID_GEOSPATIAL_COORDINATES") or iss.code.startswith("RULE_VIOLATION"):
+                validity -= iss.severity.penalty
+    validity = max(0.0, min(100.0, validity))
+
+    # Accuracy proxy: outlier & label-conflict health
+    out_s = results["outliers"].score if "outliers" in results and not results["outliers"].skipped else 100.0
+    leak_s = results["leakage"].score if "leakage" in results and not results["leakage"].skipped else 100.0
+    accuracy = round(0.6 * out_s + 0.4 * leak_s, 2)
+
+    # Freshness: check max timestamp age if time_col present & freshness_max_age_days configured
+    freshness = 100.0
+    if bundle.time_col and bundle.time_col in bundle.df.columns:
+        parsed_t = pd.to_datetime(bundle.df[bundle.time_col], errors="coerce", utc=True).dropna()
+        if not parsed_t.empty and config.freshness_max_age_days is not None:
+            age_days = (datetime.now(timezone.utc) - parsed_t.max().to_pydatetime()).total_seconds() / 86400.0
+            if age_days > config.freshness_max_age_days:
+                freshness = max(0.0, 100.0 - (age_days - config.freshness_max_age_days) * 2.0)
+
+    return {
+        "completeness": round(completeness, 2),
+        "consistency": round(consistency, 2),
+        "validity": round(validity, 2),
+        "uniqueness": round(uniqueness, 2),
+        "accuracy": round(accuracy, 2),
+        "freshness": round(freshness, 2),
+        "distribution_stability": round(dist_stab, 2),
+    }
 
 
 def compute_overall_score(
@@ -71,6 +126,11 @@ class ReliabilityReport:
     grade: str
     generated_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     config: SentinelConfig = field(default_factory=SentinelConfig)
+    quality_dimensions: Dict[str, float] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if not self.quality_dimensions:
+            self.quality_dimensions = compute_quality_dimensions(self.bundle, self.results, self.config)
 
     @property
     def issues(self) -> List[Issue]:
@@ -108,7 +168,7 @@ class ReliabilityReport:
     def to_dict(self) -> Dict[str, Any]:
         """Serialize report into a JSON-compatible dictionary."""
         return {
-            "datasentinel_version": "0.1.0",
+            "datasentinel_version": "0.2.0",
             "generated_at": self.generated_at,
             "dataset": {
                 "source_name": self.bundle.source_name,
@@ -124,6 +184,7 @@ class ReliabilityReport:
             "overall_score": self.overall_score,
             "grade": self.grade,
             "is_reliable": self.is_reliable(),
+            "quality_dimensions": self.quality_dimensions,
             "issue_counts": self.issue_counts,
             "schema": {name: cs.to_dict() for name, cs in self.bundle.schema.items()},
             "categories": {cat: res.to_dict() for cat, res in self.results.items()},
@@ -400,3 +461,182 @@ class ReliabilityReport:
         if path is not None:
             Path(path).write_text(doc, encoding="utf-8")
         return doc
+
+    def _repr_html_(self) -> str:
+        """Automatic rich rendering inside Jupyter and Kaggle notebooks."""
+        return self.to_html()
+
+    def to_interactive_html(self, path: Optional[Union[str, Path]] = None) -> str:
+        """Render full interactive HTML/SVG explorer dashboard with heatmaps and charts."""
+        from .dashboard import render_interactive_dashboard_html
+
+        return render_interactive_dashboard_html(self, path=path)
+
+    def to_excel(self, path: Union[str, Path]) -> Path:
+        """Export multi-sheet Excel (.xlsx) report (uses openpyxl if installed, else zero-dep OpenXML)."""
+        out_path = Path(path)
+        summary_rows = [
+            ["Source", self.bundle.source_name],
+            ["Modality", self.bundle.modality.value],
+            ["Rows", self.bundle.n_rows],
+            ["Columns", self.bundle.n_cols],
+            ["Overall Score", self.overall_score],
+            ["Grade", self.grade],
+            ["Reliable", str(self.is_reliable())],
+        ] + [[f"Dimension: {k}", v] for k, v in self.quality_dimensions.items()]
+        issues_rows = [["Severity", "Category", "Code", "Title", "Description", "Columns", "Root Cause", "Modeling Impact", "Recommendation", "Confidence"]]
+        for iss in self.issues:
+            issues_rows.append([
+                iss.severity.value.upper(),
+                iss.category,
+                iss.code,
+                iss.title,
+                iss.description,
+                ", ".join(iss.affected_columns),
+                iss.root_cause,
+                iss.modeling_impact,
+                iss.recommendation,
+                iss.confidence,
+            ])
+        schema_rows = [["Column", "Role", "Dtype", "Unique", "Missing Count", "Missing Rate"]]
+        for name, cs in self.bundle.schema.items():
+            schema_rows.append([name, cs.role.value, cs.dtype, cs.n_unique, cs.missing_count, round(cs.missing_rate, 4)])
+
+        try:
+            import openpyxl  # type: ignore  # noqa: F401
+
+            with pd.ExcelWriter(out_path, engine="openpyxl") as writer:
+                pd.DataFrame(summary_rows, columns=["Metric", "Value"]).to_excel(writer, sheet_name="Summary", index=False)
+                pd.DataFrame(issues_rows[1:], columns=issues_rows[0]).to_excel(writer, sheet_name="Issues", index=False)
+                pd.DataFrame(schema_rows[1:], columns=schema_rows[0]).to_excel(writer, sheet_name="Schema", index=False)
+        except ImportError:
+            _write_minimal_xlsx(
+                out_path,
+                {
+                    "Summary": [["Metric", "Value"]] + summary_rows,
+                    "Issues": issues_rows,
+                    "Schema": schema_rows,
+                },
+            )
+        return out_path
+
+    def to_pdf(self, path: Union[str, Path]) -> Path:
+        """Export summary reliability report as a PDF document."""
+        out_path = Path(path)
+        text = self.summary()
+        try:
+            import matplotlib.pyplot as plt  # type: ignore
+            from matplotlib.backends.backend_pdf import PdfPages  # type: ignore
+
+            lines = text.splitlines()
+            lines_per_page = 48
+            with PdfPages(out_path) as pdf:
+                for start in range(0, max(1, len(lines)), lines_per_page):
+                    chunk = "\n".join(lines[start : start + lines_per_page])
+                    fig = plt.figure(figsize=(8.5, 11))
+                    fig.text(0.05, 0.96, chunk, family="monospace", fontsize=8.0, va="top")
+                    pdf.savefig(fig)
+                    plt.close(fig)
+        except ImportError:
+            _write_minimal_pdf(out_path, text)
+        return out_path
+
+
+def _write_minimal_xlsx(path: Path, sheets: Dict[str, List[List[Any]]]) -> None:
+    """Zero-dependency OpenXML .xlsx writer using stdlib zipfile."""
+    sheet_names = list(sheets.keys())
+    with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        overrides = "".join(
+            f'<Override PartName="/xl/worksheets/sheet{i}.xml" '
+            'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+            for i in range(1, len(sheet_names) + 1)
+        )
+        zf.writestr(
+            "[Content_Types].xml",
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+            '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+            '<Default Extension="xml" ContentType="application/xml"/>'
+            '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+            f"{overrides}</Types>",
+        )
+        zf.writestr(
+            "_rels/.rels",
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
+            "</Relationships>",
+        )
+        wb_sheets = "".join(
+            f'<sheet name="{xml_escape(name[:31])}" sheetId="{i}" r:id="rId{i}"/>'
+            for i, name in enumerate(sheet_names, start=1)
+        )
+        zf.writestr(
+            "xl/workbook.xml",
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+            'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+            f"<sheets>{wb_sheets}</sheets></workbook>",
+        )
+        wb_rels = "".join(
+            f'<Relationship Id="rId{i}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet{i}.xml"/>'
+            for i in range(1, len(sheet_names) + 1)
+        )
+        zf.writestr(
+            "xl/_rels/workbook.xml.rels",
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            f'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{wb_rels}</Relationships>',
+        )
+        for idx, name in enumerate(sheet_names, start=1):
+            rows_xml: List[str] = []
+            for r_idx, row in enumerate(sheets[name], start=1):
+                cells: List[str] = []
+                for c_idx, val in enumerate(row, start=1):
+                    col_ref = ""
+                    n = c_idx
+                    while n > 0:
+                        n, rem = divmod(n - 1, 26)
+                        col_ref = chr(65 + rem) + col_ref
+                    ref = f"{col_ref}{r_idx}"
+                    if isinstance(val, (int, float)) and not isinstance(val, bool) and pd.notna(val):
+                        cells.append(f'<c r="{ref}"><v>{val}</v></c>')
+                    else:
+                        txt = xml_escape("" if val is None else str(val))
+                        cells.append(f'<c r="{ref}" t="inlineStr"><is><t>{txt}</t></is></c>')
+                rows_xml.append(f'<row r="{r_idx}">{"".join(cells)}</row>')
+            zf.writestr(
+                f"xl/worksheets/sheet{idx}.xml",
+                '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+                f'<sheetData>{"".join(rows_xml)}</sheetData></worksheet>',
+            )
+
+
+def _write_minimal_pdf(path: Path, text: str) -> None:
+    """Zero-dependency valid single-page PDF fallback."""
+    lines = text.splitlines()[:55]
+    esc_lines = [l.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)") for l in lines]
+    stream_cmds = ["BT /F1 9 Tf 36 760 Td 13 TL"]
+    for line in esc_lines:
+        stream_cmds.append(f"({line}) Tj T*")
+    stream_cmds.append("ET")
+    stream_bytes = "\n".join(stream_cmds).encode("latin-1", errors="replace")
+
+    objs = [
+        b"1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n",
+        b"2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n",
+        b"3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj\n",
+        f"4 0 obj << /Length {len(stream_bytes)} >> stream\n".encode("ascii") + stream_bytes + b"\nendstream endobj\n",
+        b"5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Courier >> endobj\n",
+    ]
+    buf = bytearray(b"%PDF-1.4\n")
+    offsets = []
+    for o in objs:
+        offsets.append(len(buf))
+        buf.extend(o)
+    xref_pos = len(buf)
+    buf.extend(f"xref\n0 {len(objs)+1}\n0000000000 65535 f \n".encode("ascii"))
+    for off in offsets:
+        buf.extend(f"{off:010d} 00000 n \n".encode("ascii"))
+    buf.extend(f"trailer << /Size {len(objs)+1} /Root 1 0 R >>\nstartxref\n{xref_pos}\n%%EOF\n".encode("ascii"))
+    path.write_bytes(bytes(buf))

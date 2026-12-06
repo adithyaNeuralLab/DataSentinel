@@ -1,27 +1,41 @@
-# DataSentinel
+# DataSentinel (`v0.2.0`)
 
-**Generalized Dataset Reliability Analyzer for Data Scientists and Researchers**
+**End-to-End Dataset Quality, Reliability, Validation, Cleaning, Explainability, and Monitoring Platform**
 
-`datasentinel` automatically evaluates datasets across **six core reliability dimensions** before modeling, training, or publishing:
-
-1. **Data Quality** — missingness patterns, all-empty rows, constant/near-constant features, infinite values, disguised sentinel placeholders (`N/A`, `?`, `-999`), extreme skewness, zero inflation, text encoding artifacts, and corrupt/blank images.
-2. **Distribution Shifts** — Population Stability Index (PSI), Kolmogorov-Smirnov (KS) tests, normalized Wasserstein distance, Jensen-Shannon divergence (JSD), Chi-square tests, unseen category rates, text length/vocabulary OOV drift, target prior shift, and Multivariate Adversarial Validation (ROC-AUC).
-3. **Outliers** — consensus univariate IQR + robust MAD Z-score detection, multivariate Isolation Forest tail anomaly detection, rare categorical levels, and text-length outliers.
-4. **Duplicate Records** — exact row duplicates, feature duplicates across differing IDs/timestamps, conflicting-label duplicates, numeric near-duplicates, TF-IDF cosine text near-duplicates, and perceptual `dHash` / MD5 image duplicates.
-5. **Potential Data Leakage** — train/evaluation row overlap, text/image hash overlap, group/entity leakage (`group_col`), temporal lookahead leakage (`time_col`), suspicious feature-to-target correlation / single-feature ROC-AUC / CV $R^2$, deterministic target mappings, and sequential ID leakage.
-6. **Feature Inconsistencies** — cross-split schema & semantic role drift, mixed Python types inside object columns, numeric strings (`"$1,200"`), casing/whitespace collisions (`"Male"` vs `" male "`), mixed date string formats, unexpected negative values, cross-split unit/scale jumps, collinear pairs, time-series ordering/sampling irregularities, and mixed image modes/dimensions.
+`datasentinel` transforms dataset inspection into a complete, extensible platform for data scientists, ML engineers, and researchers across all data modalities.
 
 ---
 
-## Generalized Across Modalities & Sources
+## Core Capabilities
 
-`datasentinel` normalizes almost any dataset source into a unified representation with automatic schema and modality inference:
+### 1. Six Core Reliability Pillars + Specialized Analyzers
+- **Data Quality** (`DataQualityAnalyzer`) — missingness patterns, all-empty rows, constant/near-constant features, high-cardinality columns, `+/-inf` values, sentinel placeholders (`N/A`, `?`, `-999`), skewness, zero inflation, text encoding artifacts, corrupt/blank images.
+- **Distribution Shifts** (`DistributionShiftAnalyzer`) — PSI, Kolmogorov-Smirnov (KS) tests, normalized Wasserstein distance, categorical JSD & Chi-square, unseen categories, text length/vocabulary OOV drift, target prior shift, and Multivariate Adversarial Validation (ROC-AUC).
+- **Outliers** (`OutlierAnalyzer`) — consensus univariate IQR + robust MAD Z-score detection, multivariate Isolation Forest tail anomaly detection, rare categorical levels, text-length outliers.
+- **Duplicate Records** (`DuplicateAnalyzer`) — exact row duplicates, feature duplicates across differing IDs, conflicting-label duplicates, numeric near-duplicates, TF-IDF cosine text near-duplicates, and perceptual `dHash` / MD5 image duplicates.
+- **Potential Data Leakage** (`DataLeakageAnalyzer`) — cross-split row/text/image overlap, group/entity leakage (`group_col`), temporal lookahead (`time_col`), feature-to-target correlation, single-feature ROC-AUC / CV $R^2$, deterministic target mappings, and sequential ID leakage.
+- **Feature Inconsistencies** (`FeatureInconsistencyAnalyzer`) — cross-split schema & semantic role drift, mixed Python types, formatted numeric strings (`$1,200`, `45%`), casing/whitespace collisions, mixed date formats, unexpected negatives, unit/scale jumps, collinear pairs, and mixed image modes/dimensions.
 
-- **Tabular:** `pandas.DataFrame`, `Series`, CSV, TSV, Parquet, JSON/JSONL, Excel (`.xlsx`/`.xls`), NumPy 1D/2D/structured arrays, `(X, y)` tuples, lists of dicts, column dicts.
-- **Time Series:** DataFrames or files with `DatetimeIndex` or `time_col`.
-- **Text / NLP:** Lists of strings, text columns, `.txt` directories, JSONL corpora.
-- **Image / Vision:** Image folders (flat or class-subdirectories), lists of image paths, 3D/4D image tensor batches `(N, H, W, C)` or `(N, C, H, W)`.
-- **ML Framework Datasets:** Split dicts (`{"train": ..., "test": ...}`), HuggingFace `Dataset` / `DatasetDict`, PyTorch `Dataset`, and arbitrary indexable/iterable datasets.
+### 2. Platform Capabilities (`v0.2.0`)
+- **Automated Dataset Profiling (`profile_dataset`)**: Per-column statistical summaries, quantiles, Shannon entropy, health scores (0–100), dtype recommendations, and automated insights.
+- **Intelligent Anomaly Explanation Engine (`AnomalyExplainer`)**: Explains *why* each issue occurred, its modeling impact, confidence level, and suggested remediation (with optional custom `llm_explainer_fn`).
+- **Automated Immutable Data Cleaning (`clean_dataset`)**: Sentinel/infinity cleanup, numeric string parsing, categorical whitespace/casing normalization, constant/duplicate removal, IQR winsorization, missing-value imputation, and dtype conversion—without mutating the source DataFrame.
+- **Smart Feature Analysis (`analyze_features`)**: Correlation pairs, VIF multicollinearity, low-information predictors, RandomForest feature importance, mutual information, irrelevant predictors, and class imbalance diagnostics.
+- **Advanced Statistical Validation (`validate_statistics`)**: Shapiro-Wilk / D'Agostino-Pearson normality tests, confidence intervals, correlation p-values, entropy, and Mann-Whitney U / Kruskal-Wallis target hypothesis tests.
+- **Advanced Time-Series Reliability (`TimeSeriesAnalyzer`)**: Missing time intervals, irregular sampling, monotonic trend detection, lag autocorrelation (`ACF`), periodicity/seasonality, temporal concept drift, and forecasting lookahead leakage.
+- **Privacy & Security (`PrivacyAnalyzer`, `anonymize_dataframe`)**: Detects emails, phones, SSNs, Luhn-validated credit cards, IPv4, API keys/JWTs, and sensitive column names with hash/mask/redact anonymization.
+- **Additional Data Modalities**: **Tabular**, **Time-Series**, **Text/NLP**, **Images**, **Audio** (`.wav`/`.mp3`/`.flac`), **Video** (`.mp4`/`.avi`/`.mov`), **Geospatial** (`.geojson`, lat/lon bounds, Null-Island checks), **Medical Imaging** (`.dcm`/`.nii` + PHI checks), and **Genomic** (FASTA/FASTQ/VCF GC content, `N`-rate, Phred quality).
+- **Scalable Big-Data Engine (`ScalableEngine`)**: Chunked streaming CSV/JSONL analysis (Welford online stats + reservoir sampling), parallel analyzer execution, optional GPU Z-score helper, and adapters for **Polars**, **Dask**, and **PySpark**.
+- **7-Dimension Quality Scoring**: Completeness, Consistency, Validity, Uniqueness, Accuracy proxies, Freshness, and Distribution Stability.
+- **Declarative Validation Rules (`RuleSuite`)**: `required_columns`, `not_null`, `numeric_range`, `unique`, `regex_match`, `allowed_values`, `date_range`, and custom row predicates.
+- **Dataset Versioning & Lineage (`VersionRegistry`, `LineageTracker`)**: SHA-256 content hashes, version diffs (new/resolved issues, schema changes), and reproducible provenance logs.
+- **Continuous Production Monitoring & Alerts (`ModelMonitor`, `ScheduledMonitor`, `SlackNotifier`, `EmailNotifier`)**: Monitors production batches for drift/quality degradation and fires Slack/email alerts.
+- **Synthetic Data Validation (`validate_synthetic`)**: Marginal similarity, correlation preservation, privacy Distance-to-Closest-Record (DCR) memorization checks, and TSTR utility.
+- **Model Readiness & Recommendations (`RecommendationAndReadinessEngine`)**: Preprocessing/sampling/test suggestions and per-task readiness across Classification, Regression, Clustering, NLP, Computer Vision, and Time-Series Forecasting.
+- **Automated Documentation (`DatasetDocGenerator`)**: Markdown & JSON Data Cards and Data Dictionaries.
+- **Benchmarking Leaderboard (`DataSentinelBenchmark`)**: Compares datasets and assigns readiness tiers (`Excellent`, `Good`, `Needs Attention`, `Not Suitable for Modeling`).
+- **Multi-Format Reports & Interactive Dashboard**: JSON, Markdown, HTML, Interactive HTML/SVG Dashboard (heatmaps, correlation matrix, histograms), PDF, Excel (`.xlsx`), and Jupyter `_repr_html_()`.
+- **REST API & Ecosystem Integrations**: Built-in REST API server + FastAPI factory, Scikit-learn Pipeline validator, PyTorch/TensorFlow/HuggingFace/MLflow/Jupyter/Kaggle helpers, and Great Expectations / Pandera / Evidently / whylogs bridges.
 
 ---
 
@@ -29,86 +43,52 @@
 
 ```bash
 pip install -e .
-```
-
-Optional extras:
-
-```bash
-pip install -e ".[all]"        # rich terminal UI, Pillow image checks, pyarrow, openpyxl
-pip install -e ".[dev]"        # pytest
+# With optional extras:
+pip install -e ".[all]"
 ```
 
 ---
 
-## Quickstart (Python API)
+## Quickstart
 
 ```python
 import datasentinel as ds
 
-# Single dataset evaluation
-report = ds.analyze("data/train.csv", target="label")
+# 1. Comprehensive reliability analysis with anomaly explanations & 7 quality dimensions
+report = ds.analyze("train.csv", target="label", parallel=True)
 report.print_summary()
+print(report.quality_dimensions)
 
-# Train vs. Test / Production comparison with group & temporal checks
-report = ds.analyze(
-    data="data/test.parquet",
-    reference="data/train.parquet",
-    target="churned",
-    time_col="event_timestamp",
-    group_col="customer_id",
-)
+# 2. Export reports (JSON, Markdown, HTML, Interactive Dashboard, PDF, Excel)
+report.to_json("report.json")
+report.to_interactive_html("dashboard.html")
+report.to_pdf("report.pdf")
+report.to_excel("report.xlsx")
 
-print(f"Score: {report.overall_score}/100 (Grade {report.grade})")
-print("Reliable for modeling:", report.is_reliable(threshold=75.0))
+# 3. Profile, Clean (immutably), & Generate Data Card
+profile = ds.profile_dataset("train.csv", target="label")
+cleaned = ds.clean_dataset("train.csv", target="label")
+ds.DatasetDocGenerator().to_markdown(report, path="DATA_CARD.md")
 
-# Export reports
-report.to_json("reliability_report.json")
-report.to_markdown("reliability_report.md")
-report.to_html("reliability_report.html")
-```
+# 4. Smart feature analysis & statistical validation
+feat_info = ds.analyze_features(cleaned.cleaned_df, target="label")
+stats_info = ds.validate_statistics(cleaned.cleaned_df, target="label")
 
-### Custom Configuration & Analyzers
-
-```python
-from datasentinel import DataSentinel, SentinelConfig, QualityConfig
-
-config = SentinelConfig(
-    quality=QualityConfig(missing_warn_rate=0.02, missing_high_rate=0.20),
-    max_sample_rows=100_000,
-    reliable_score_threshold=80.0,
-)
-
-sentinel = DataSentinel(config=config)
-report = sentinel.analyze({"train": train_df, "test": test_df}, target="target")
+# 5. Benchmark multiple datasets
+bench = ds.DataSentinelBenchmark().evaluate({"raw": "train.csv", "clean": cleaned.cleaned_df}, targets={"raw": "label", "clean": "label"})
+print(bench.to_markdown())
 ```
 
 ---
 
-## Command-Line Interface
+## CLI Usage
 
 ```bash
-# Analyze a CSV, Parquet, JSONL, or image directory
-datasentinel analyze path/to/dataset.csv --target label
-
-# Compare current/test data against reference/train split and export HTML
-datasentinel analyze test.csv --ref train.csv --target label --time-col ts --group-col user_id --format html -o report.html
-
-# CI/CD pipeline reliability gate (exits with code 2 if score < 80 or critical issues exist)
-datasentinel analyze data.parquet --target y --fail-below 80
-```
-
-You can also invoke via module:
-
-```bash
-python -m datasentinel analyze dataset.csv
-```
-
----
-
-## Running Tests
-
-```bash
-python -m unittest discover -s tests -v
+datasentinel analyze data.csv --target label --format interactive-html -o dashboard.html
+datasentinel analyze test.csv --ref train.csv --target label --fail-below 80 --parallel
+datasentinel profile data.csv --target label -o DATA_PROFILE.md
+datasentinel clean raw.csv --target label -o clean.csv
+datasentinel serve --host 127.0.0.1 --port 8000
 ```
 
 ## License

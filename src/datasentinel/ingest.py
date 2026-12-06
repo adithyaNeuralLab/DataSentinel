@@ -12,6 +12,18 @@ import numpy as np
 import pandas as pd
 
 from .config import SentinelConfig
+from .modalities import (
+    AUDIO_EXTENSIONS,
+    GENOMIC_EXTENSIONS,
+    MEDICAL_EXTENSIONS,
+    VIDEO_EXTENSIONS,
+    extract_audio_records_from_paths,
+    extract_medical_image_records,
+    extract_video_records_from_paths,
+    load_genomic_file,
+    load_geojson_file,
+)
+from .scalable import coerce_bigdata_frame
 from .types import ColumnRole, ColumnSchema, DatasetBundle, Modality
 
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tiff", ".tif", ".webp"}
@@ -228,7 +240,26 @@ def _load_directory(dir_path: Path) -> Tuple[pd.DataFrame, Modality, Dict[str, A
             records.append(rec)
         return pd.DataFrame(records), Modality.TEXT, {"source_dir": str(dir_path), "n_files": len(text_files)}
 
-    raise ValueError(f"Directory '{dir_path}' contains no supported image or text files.")
+    audio_files = [p for p in all_files if p.suffix.lower() in AUDIO_EXTENSIONS]
+    if audio_files:
+        labels = [p.relative_to(dir_path).parts[0] if len(p.relative_to(dir_path).parts) > 1 else None for p in audio_files]
+        has_sub = any(l is not None for l in labels)
+        df = extract_audio_records_from_paths(audio_files, labels if has_sub else None)
+        return df, Modality.AUDIO, {"source_dir": str(dir_path), "n_files": len(audio_files)}
+
+    video_files = [p for p in all_files if p.suffix.lower() in VIDEO_EXTENSIONS]
+    if video_files:
+        labels = [p.relative_to(dir_path).parts[0] if len(p.relative_to(dir_path).parts) > 1 else None for p in video_files]
+        has_sub = any(l is not None for l in labels)
+        df = extract_video_records_from_paths(video_files, labels if has_sub else None)
+        return df, Modality.VIDEO, {"source_dir": str(dir_path), "n_files": len(video_files)}
+
+    med_files = [p for p in all_files if p.suffix.lower() in MEDICAL_EXTENSIONS or p.name.lower().endswith(".nii.gz")]
+    if med_files:
+        df = extract_medical_image_records(med_files)
+        return df, Modality.MEDICAL_IMAGE, {"source_dir": str(dir_path), "n_files": len(med_files)}
+
+    raise ValueError(f"Directory '{dir_path}' contains no supported image, audio, video, medical, or text files.")
 
 
 def _load_file(path: Path, modality_hint: str) -> Tuple[pd.DataFrame, Optional[Modality], Dict[str, Any]]:
@@ -270,6 +301,16 @@ def _load_file(path: Path, modality_hint: str) -> Tuple[pd.DataFrame, Optional[M
     if suffix == ".txt":
         lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
         return pd.DataFrame({"text": lines}), Modality.TEXT, meta
+    if suffix == ".geojson":
+        return load_geojson_file(path), Modality.GEOSPATIAL, meta
+    if suffix in AUDIO_EXTENSIONS:
+        return extract_audio_records_from_paths([path]), Modality.AUDIO, meta
+    if suffix in VIDEO_EXTENSIONS:
+        return extract_video_records_from_paths([path]), Modality.VIDEO, meta
+    if suffix in MEDICAL_EXTENSIONS or path.name.lower().endswith(".nii.gz"):
+        return extract_medical_image_records([path]), Modality.MEDICAL_IMAGE, meta
+    if suffix in GENOMIC_EXTENSIONS or path.name.lower().endswith((".fa.gz", ".fasta.gz", ".fq.gz", ".fastq.gz", ".vcf.gz")):
+        return load_genomic_file(path), Modality.GENOMIC, meta
 
     raise ValueError(f"Unsupported file extension '{suffix}' for '{path}'.")
 
@@ -358,6 +399,11 @@ def _coerce_single_source(
     if isinstance(source, pd.Series):
         col_name = str(source.name) if source.name is not None else "value"
         return source.to_frame(name=col_name), None, "Series", {}
+
+    type_mod = type(source).__module__ or ""
+    if any(pkg in type_mod for pkg in ("polars", "dask", "pyspark")):
+        df_bd, bd_name = coerce_bigdata_frame(source, max_rows=max_rows or 50000)
+        return df_bd, None, bd_name, {"bigdata_backend": bd_name}
 
     if isinstance(source, (str, Path)):
         path = Path(source)
@@ -553,6 +599,11 @@ def infer_modality(
         return explicit_hint
 
     roles = [cs.role for cs in schema.values() if not cs.is_target and not cs.is_group]
+    col_names_low = {c.lower() for c in df.columns}
+    if ("lat" in col_names_low or "latitude" in col_names_low) and (
+        "lon" in col_names_low or "lng" in col_names_low or "longitude" in col_names_low
+    ):
+        return Modality.GEOSPATIAL
     if isinstance(df.index, pd.DatetimeIndex) or time_col is not None or ColumnRole.DATETIME in roles:
         return Modality.TIMESERIES
 

@@ -1,0 +1,71 @@
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "datasentinel"
+version = "0.1.0"
+description = "Generalized dataset reliability analyzer for data quality, distribution shifts, outliers, duplicates, data leakage, and feature inconsistencies."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.9"
+authors = [
+    { name = "AdithyaM" }
+]
+keywords = [
+    "dataset",
+    "data-quality",
+    "data-validation",
+    "distribution-shift",
+    "data-leakage",
+    "outlier-detection",
+    "machine-learning",
+    "data-science",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Software Development :: Quality Assurance",
+]
+dependencies = [
+    "numpy>=1.22",
+    "pandas>=1.5",
+    "scipy>=1.9",
+    "scikit-learn>=1.1",
+]
+
+[project.optional-dependencies]
+rich = ["rich>=13.0"]
+vision = ["pillow>=9.0"]
+parquet = ["pyarrow>=10.0"]
+excel = ["openpyxl>=3.0"]
+all = [
+    "rich>=13.0",
+    "pillow>=9.0",
+    "pyarrow>=10.0",
+    "openpyxl>=3.0",
+]
+dev = [
+    "pytest>=7.0",
+]
+
+[project.scripts]
+datasentinel = "datasentinel.cli:main"
+
+[project.urls]
+Repository = "https://github.com/adithyaNeuralLab/DATA_ANY"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

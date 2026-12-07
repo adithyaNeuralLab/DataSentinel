@@ -176,7 +176,7 @@ class ReliabilityReport:
     def to_dict(self) -> Dict[str, Any]:
         """Serialize report into a JSON-compatible dictionary."""
         return {
-            "datasentinel_version": "0.2.0",
+            "datasentinel_version": "0.2.2",
             "generated_at": self.generated_at,
             "dataset": {
                 "source_name": self.bundle.source_name,

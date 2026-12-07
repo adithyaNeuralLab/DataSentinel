@@ -42,9 +42,17 @@
 ## Installation
 
 ```bash
+pip install datasentinel-ai
+# With optional extras (Rich UI, Pillow, Parquet, Excel, FastAPI, Streamlit):
+pip install "datasentinel-ai[all]"
+```
+
+Or install from source:
+
+```bash
+git clone https://github.com/adithyaNeuralLab/DataSentinel.git
+cd DataSentinel
 pip install -e .
-# With optional extras:
-pip install -e ".[all]"
 ```
 
 ---

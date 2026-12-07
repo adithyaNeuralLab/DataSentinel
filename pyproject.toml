@@ -3,8 +3,8 @@ requires = ["setuptools>=61.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "datasentinel"
-version = "0.2.0"
+name = "datasentinel-ai"
+version = "0.2.2"
 description = "Generalized dataset reliability analyzer for data quality, distribution shifts, outliers, duplicates, data leakage, and feature inconsistencies."
 readme = "README.md"
 license = { file = "LICENSE" }

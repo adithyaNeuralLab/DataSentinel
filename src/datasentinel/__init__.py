@@ -58,7 +58,7 @@ from .timeseries import TimeSeriesAnalyzer
 from .types import AnalyzerResult, ColumnRole, ColumnSchema, DatasetBundle, Issue, Modality, Severity
 from .versioning import DatasetVersion, VersionDiff, VersionRegistry, compute_dataframe_hash
 
-__version__ = "0.2.0"
+__version__ = "0.2.2"
 
 __all__ = [
     "__version__",

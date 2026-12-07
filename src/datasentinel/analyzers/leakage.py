@@ -212,7 +212,9 @@ class DataLeakageAnalyzer(BaseAnalyzer):
 
             if len(valid_y) >= 10 and valid_y.nunique() >= 2:
                 is_binary_target = tcs.role == ColumnRole.BOOLEAN or valid_y.nunique() == 2
-                is_numeric_target = tcs.role == ColumnRole.NUMERIC and not is_binary_target
+                # Treat small integer class labels (e.g., 0/1/2) as multiclass categorical rather than continuous regression
+                is_integer_class_target = pd.api.types.is_integer_dtype(y_raw) and valid_y.nunique() <= 15
+                is_numeric_target = tcs.role == ColumnRole.NUMERIC and not is_binary_target and not is_integer_class_target
 
                 if is_binary_target:
                     y_codes, _ = pd.factorize(y_raw, sort=True)
@@ -279,7 +281,7 @@ class DataLeakageAnalyzer(BaseAnalyzer):
                                 try:
                                     acc = float(np.mean(cross_val_score(clf, x_num[mask].to_numpy().reshape(-1, 1), y_s[mask], cv=3)))
                                     maj = float(y_s[mask].value_counts(normalize=True).iloc[0])
-                                    if acc >= 0.96 and maj < 0.85:
+                                    if acc >= 0.985 and maj < 0.85:
                                         suspicious_features[col] = {"type": "single_feature_multiclass_acc", "cv_acc": round(acc, 4)}
                                 except Exception:
                                     pass

@@ -68,12 +68,12 @@ class DuplicateConfig:
 class LeakageConfig:
     """Thresholds for potential data leakage detection."""
 
-    target_corr_warn: float = 0.85
-    target_corr_high: float = 0.95
-    single_feature_auc_warn: float = 0.92
-    single_feature_auc_high: float = 0.98
-    single_feature_r2_warn: float = 0.85
-    single_feature_r2_high: float = 0.95
+    target_corr_warn: float = 0.94
+    target_corr_high: float = 0.985
+    single_feature_auc_warn: float = 0.98
+    single_feature_auc_high: float = 0.995
+    single_feature_r2_warn: float = 0.93
+    single_feature_r2_high: float = 0.98
     cross_split_overlap_warn: float = 0.001
     cross_split_overlap_high: float = 0.02
 

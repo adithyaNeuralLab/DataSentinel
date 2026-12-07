@@ -175,12 +175,19 @@ class DistributionShiftAnalyzer(BaseAnalyzer):
                 c_num = safe_numeric_series(cur_df[col]).to_numpy()
                 if len(r_num) < 15 or len(c_num) < 15:
                     continue
-                psi = _compute_psi(r_num, c_num, n_bins=scfg.n_bins)
+                eff_bins = min(scfg.n_bins, max(4, min(len(r_num), len(c_num)) // 25))
+                psi = _compute_psi(r_num, c_num, n_bins=eff_bins)
                 ks_stat, ks_p = stats.ks_2samp(r_num, c_num)
                 r_std = float(np.std(r_num))
                 wass = float(stats.wasserstein_distance(r_num, c_num) / (r_std if r_std > 1e-12 else 1.0))
 
-                if psi >= scfg.psi_warn or (ks_p < scfg.ks_alpha and wass >= 0.15):
+                if is_external or mode == "internal_temporal_split":
+                    is_shifted = psi >= scfg.psi_warn or (ks_p < scfg.ks_alpha and wass >= 0.15)
+                else:
+                    # Guard against finite-sample noise on unlabelled internal order splits
+                    is_shifted = (psi >= scfg.psi_high and ks_p < scfg.ks_alpha) or (psi >= scfg.psi_warn and ks_p < scfg.ks_alpha and wass >= 0.25)
+
+                if is_shifted:
                     drifted_numeric[col] = {
                         "psi": round(psi, 4),
                         "ks_stat": round(float(ks_stat), 4),

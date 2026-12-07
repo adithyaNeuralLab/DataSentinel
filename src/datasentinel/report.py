@@ -80,15 +80,19 @@ def compute_quality_dimensions(
 def compute_overall_score(
     results: Dict[str, AnalyzerResult], config: SentinelConfig
 ) -> float:
-    """Compute weighted overall score (0-100) across active analyzers, capped on critical issues."""
+    """Compute weighted overall score (0-100) across active analyzers, calibrated on critical/high issues."""
     weights = config.category_weights
     weighted_sum = 0.0
     weight_total = 0.0
     has_critical = False
+    high_count = 0
 
     for cat, res in results.items():
-        if any(i.severity == Severity.CRITICAL for i in res.issues):
-            has_critical = True
+        for iss in res.issues:
+            if iss.severity == Severity.CRITICAL:
+                has_critical = True
+            elif iss.severity == Severity.HIGH:
+                high_count += 1
         if res.skipped:
             continue
         w = float(weights.get(cat, 1.0))
@@ -100,6 +104,10 @@ def compute_overall_score(
     score = weighted_sum / weight_total
     if has_critical:
         score = min(score, 65.0)
+    elif high_count >= 3:
+        score = min(score, 78.0)
+    elif high_count >= 1:
+        score = min(score, 88.0)
     return round(float(max(0.0, min(100.0, score))), 2)
 
 

@@ -305,6 +305,26 @@ class TestPlatformV2(unittest.TestCase):
         self.assertEqual(b_body["leaderboard"][0]["dataset_name"], "good")
         self.assertTrue(callable(create_rest_server))
 
+    def test_opensource_regression_edge_cases(self) -> None:
+        from sklearn.datasets import load_breast_cancer, load_diabetes, load_digits, load_wine
+
+        diab = load_diabetes(as_frame=True).frame
+        diab_rep = analyze(diab, target="target")
+        self.assertNotIn("UNEXPECTED_NEGATIVE_VALUES", {i.code for i in diab_rep.issues})
+
+        bc = load_breast_cancer(as_frame=True).frame
+        bc_rep = analyze(bc, target="target", checks=["leakage"])
+        self.assertNotIn("POTENTIAL_TARGET_LEAKAGE", {i.code for i in bc_rep.issues})
+
+        wine = load_wine(as_frame=True).frame.sample(frac=1.0, random_state=7).reset_index(drop=True)
+        wine_rep = analyze(wine, target="target", checks=["leakage", "shift"])
+        self.assertNotIn("POTENTIAL_TARGET_LEAKAGE", {i.code for i in wine_rep.issues})
+        self.assertNotIn("NUMERIC_DISTRIBUTION_SHIFT", {i.code for i in wine_rep.issues})
+
+        digits = load_digits()
+        dig_rep = analyze((digits.images[:200], digits.target[:200]), target="target", modality="image", checks=["privacy"])
+        self.assertNotIn("PII_EXPOSURE_DETECTED", {i.code for i in dig_rep.issues})
+
 
 if __name__ == "__main__":
     unittest.main()

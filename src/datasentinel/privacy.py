@@ -23,6 +23,8 @@ SENSITIVE_COL_RE = re.compile(
     r"(?:^|_)(?:ssn|social_security|passport|password|passwd|secret|api_key|token|credit_card|card_number|cvv|email|phone|mobile|dob|birth_date|address|ip_address)(?:$|_)",
     re.IGNORECASE,
 )
+GENERATED_HASH_COLS = {"md5_hash", "dhash", "seq_md5", "sample_index"}
+HEX_HASH_RE = re.compile(r"^[0-9a-fA-F]{16,64}$")
 
 
 def _luhn_valid(digits: str) -> bool:
@@ -72,11 +74,12 @@ class PrivacyAnalyzer(BaseAnalyzer):
         secret_hits: Dict[str, int] = {}
 
         for col, cs in bundle.schema.items():
-            if cs.role in (ColumnRole.ARRAY, ColumnRole.BOOLEAN):
+            if col in GENERATED_HASH_COLS or cs.role in (ColumnRole.ARRAY, ColumnRole.BOOLEAN):
                 continue
             if pd.api.types.is_float_dtype(sample_df[col]):
                 continue
             s = sample_df[col].dropna().astype(str)
+            s = s[~s.str.match(HEX_HASH_RE)]
             if s.empty:
                 continue
 

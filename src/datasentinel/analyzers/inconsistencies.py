@@ -218,7 +218,12 @@ class FeatureInconsistencyAnalyzer(BaseAnalyzer):
             neg_count = int((clean < 0).sum())
             neg_rate = neg_count / len(clean)
             if neg_count > 0:
-                if NON_NEGATIVE_NAME_RE.search(col) or (neg_rate <= icfg.rare_negative_max_rate and (clean >= 0).mean() >= 0.95):
+                col_std = float(clean.std())
+                is_zero_centered = col_std > 0 and abs(float(clean.mean())) < 0.15 * col_std and neg_rate > 0.20
+                if not is_zero_centered and (
+                    (NON_NEGATIVE_NAME_RE.search(col) and neg_rate <= 0.25)
+                    or (neg_rate <= icfg.rare_negative_max_rate and (clean >= 0).mean() >= 0.95)
+                ):
                     unexpected_neg_cols[col] = neg_count
 
             # Cross-split unit/scale jump check (e.g. meters vs centimeters)

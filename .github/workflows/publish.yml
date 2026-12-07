@@ -37,11 +37,6 @@ jobs:
     name: Publish release to PyPI
     needs: [build]
     runs-on: ubuntu-latest
-    environment:
-      name: pypi
-      url: https://pypi.org/p/datasentinel-ai
-    permissions:
-      id-token: write
 
     steps:
       - name: Download distribution artifacts
@@ -51,3 +46,5 @@ jobs:
           path: dist/
       - name: Publish package distributions to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          password: ${{ secrets.PYPI_API_TOKEN }}
